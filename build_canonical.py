@@ -20,7 +20,10 @@ def _init_paths(raw_root):
     RAW_ROOT = Path(raw_root)
     RAW = {
         "ec_number": {
-            "clean_dir": RAW_ROOT / "CLEAN/app/data",               # split70.csv, split30.csv
+            "clean_dir": RAW_ROOT / "CLEAN/app/data",
+            "train_csv": "split70.csv",
+            "test_csv": "split30.csv",
+            "dedup_test": True,
             "pdb_dir": RAW_ROOT / "ec_number_pdb",                   # {uid}.pdb files
             "threedi_fasta": RAW_ROOT / "ec_number_3di/3di.fasta",
         },
@@ -72,8 +75,17 @@ def build_ec_number():
                     records.append({"id": uid, "ec": ec, "sequence": seq})
         return records
 
-    train_raw = read_split("split70.csv")
-    test_raw = read_split("split30.csv")
+    train_raw = read_split(cfg["train_csv"])
+    test_raw = read_split(cfg["test_csv"])
+
+    # Test set is kept disjoint from the training set by UniProt accession.
+    train_ids = set(r["id"] for r in train_raw)
+    n_test_raw = len(test_raw)
+    if cfg.get("dedup_test", True):
+        test_raw = [r for r in test_raw if r["id"] not in train_ids]
+    assert not (train_ids & set(r["id"] for r in test_raw)), "train/test accessions overlap"
+    print(f"ec_number: train={len(train_raw)}, test={len(test_raw)} of {n_test_raw} "
+          f"({n_test_raw - len(test_raw)} shared accessions held out of test)")
 
     # Filter: keep only samples with PDB + 3Di
     excluded = open(out / "excluded.log", "w")
